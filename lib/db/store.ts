@@ -54,6 +54,8 @@ export interface ProductSupplierLink {
   supplierCode: string;
   /** Descrição do produto no fornecedor. */
   supplierDesc: string;
+  /** Fornecedor marcado como padrão no Bling (vence os demais vínculos). */
+  padrao: boolean;
 }
 
 /** Linha pronta para a tela de Produtos e curvas (já com curva/consumo/fornecedor). */
@@ -455,7 +457,11 @@ class MemoryStore implements SettingsStore {
   async saveSupplierProgress() {}
   async truncateProductSuppliers() { this.supplierLinks.clear(); }
   async upsertProductSupplierChunk(links: ProductSupplierLink[]) {
-    for (const l of links) this.supplierLinks.set(l.blingId, l);
+    for (const l of links) {
+      // Um produto pode ter vários fornecedores em páginas diferentes: o padrão vence.
+      const cur = this.supplierLinks.get(l.blingId);
+      if (!cur || l.padrao || !cur.padrao) this.supplierLinks.set(l.blingId, l);
+    }
   }
 
   async getConsumptionJob() {
@@ -750,6 +756,7 @@ async function ensureSchema(url: string): Promise<void> {
         )`;
         await sql`alter table product_supplier add column if not exists supplier_code text not null default ''`;
         await sql`alter table product_supplier add column if not exists supplier_desc text not null default ''`;
+        await sql`alter table product_supplier add column if not exists padrao boolean not null default false`;
         await sql`create table if not exists production_incoming (
           sku text primary key,
           qty numeric not null default 0
@@ -1381,7 +1388,11 @@ class PostgresStore implements SettingsStore {
           supplier_name: l.supplierName,
           supplier_code: l.supplierCode,
           supplier_desc: l.supplierDesc,
+          padrao: l.padrao,
         }));
+        // Um produto pode ter vários fornecedores, vindos em páginas diferentes.
+        // Só sobrescreve se o novo é o padrão ou se o atual não é padrão
+        // (senão um vínculo antigo da página seguinte apagava o fornecedor padrão).
         await sql`insert into product_supplier ${sql(
           slice,
           "bling_id",
@@ -1389,12 +1400,15 @@ class PostgresStore implements SettingsStore {
           "supplier_name",
           "supplier_code",
           "supplier_desc",
+          "padrao",
         )}
         on conflict (bling_id) do update set
           supplier_id = excluded.supplier_id,
           supplier_name = excluded.supplier_name,
           supplier_code = excluded.supplier_code,
-          supplier_desc = excluded.supplier_desc`;
+          supplier_desc = excluded.supplier_desc,
+          padrao = excluded.padrao
+        where excluded.padrao or not product_supplier.padrao`;
       }
     });
   }

@@ -632,6 +632,7 @@ export class BlingApiDataSource implements BlingDataSource {
       supplierName: nameById.get(l.supplierId) ?? `Fornecedor ${l.supplierId}`,
       supplierCode: l.code,
       supplierDesc: l.desc,
+      padrao: l.padrao,
     }));
     await store.upsertProductSupplierChunk(links);
     

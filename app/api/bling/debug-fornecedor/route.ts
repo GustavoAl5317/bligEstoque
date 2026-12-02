@@ -55,10 +55,19 @@ export async function GET(req: NextRequest) {
     }, { status: 500 });
   }
 
+  // 4b. Todos os vínculos produto→fornecedor no Bling (mostra qual é o padrão).
+  let blingVinculos: unknown = null;
+  try {
+    blingVinculos = await (ds as any).get(`/produtos/fornecedores?idProduto=${cached.blingId}`);
+  } catch (error: any) {
+    blingVinculos = { error: error.message };
+  }
+
   // 5. Return a JSON comparing
   return NextResponse.json({
     cached,
     supplierTable,
-    blingLive
+    blingLive,
+    blingVinculos
   });
 }
